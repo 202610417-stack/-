@@ -1,0 +1,1819 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>우주 디펜스 게임</title>
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #050510;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden; /* 스크롤 방지 */
+        }
+        
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI 오버레이 설정 */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; 
+            display: none; 
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .top-ui {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .bottom-ui {
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            gap: 15px;
+            padding-bottom: 20px;
+            flex-wrap: wrap; 
+        }
+
+        /* 상태바 공통 */
+        .stat-box {
+            background: rgba(0, 0, 0, 0.6);
+            border: 2px solid #334;
+            border-radius: 8px;
+            padding: 10px 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+        }
+
+        .bar-container {
+            width: 160px;
+            height: 15px;
+            background: #222;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-top: 5px;
+            border: 1px solid #555;
+        }
+
+        .hp-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #ff3333, #ff6666);
+            transition: width 0.2s;
+        }
+
+        .charge-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #33ccff, #66ffff);
+            transition: width 0.2s;
+        }
+        
+        .ready {
+            box-shadow: 0 0 10px #33ccff;
+            border-color: #33ccff;
+            animation: pulse 1s infinite alternate;
+        }
+
+        .item-box {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            font-size: 0.95rem;
+            font-weight: bold;
+            min-width: 110px;
+        }
+
+        .buff-indicator {
+            position: absolute;
+            top: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ffd700;
+            font-size: 1.5rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px #ffaa00;
+            display: none;
+        }
+
+        .debuff-indicator {
+            position: absolute;
+            top: 135px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #00f3ff;
+            font-size: 1.3rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px #0088ff;
+            background: rgba(0, 5, 20, 0.85);
+            padding: 8px 16px;
+            border-radius: 6px;
+            border: 1px solid #00f3ff;
+            display: none;
+            animation: pulse-warn 0.6s infinite alternate;
+        }
+
+        .warn-indicator {
+            position: absolute;
+            top: 185px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #ff3333;
+            font-size: 1.4rem;
+            font-weight: bold;
+            text-shadow: 0 0 15px #ff0000;
+            background: rgba(20, 0, 0, 0.85);
+            padding: 10px 20px;
+            border-radius: 6px;
+            border: 2px solid #ff3333;
+            display: none;
+            animation: pulse-warn 0.4s infinite alternate;
+        }
+
+        .heal-indicator {
+            position: absolute;
+            top: 235px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #00ff66;
+            font-size: 1.2rem;
+            font-weight: bold;
+            text-shadow: 0 0 10px #00ff66;
+            background: rgba(0, 20, 5, 0.8);
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid #00ff66;
+            display: none;
+        }
+
+        @keyframes pulse {
+            from { box-shadow: 0 0 5px #33ccff; }
+            to { box-shadow: 0 0 20px #33ccff; }
+        }
+
+        @keyframes pulse-warn {
+            from { opacity: 0.6; transform: translateX(-50%) scale(1); }
+            to { opacity: 1; transform: translateX(-50%) scale(1.05); }
+        }
+
+        /* 게임 오버/클리어 화면 */
+        .modal-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            z-index: 10;
+        }
+
+        .modal-screen h1 {
+            color: #ff4444;
+            font-size: 5rem;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px #ff0000;
+        }
+
+        .modal-screen h1.clear-title {
+            color: #ffd700;
+            text-shadow: 0 0 30px #ffaa00;
+        }
+
+        .modal-screen p {
+            font-size: 1.8rem;
+            margin-bottom: 40px;
+            color: #ddd;
+        }
+
+        button {
+            padding: 15px 40px;
+            font-size: 1.4rem;
+            font-weight: bold;
+            background: #33ccff;
+            color: #000;
+            border: 2px solid #22aacc;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 0 15px rgba(51,204,255,0.5);
+        }
+
+        button:hover {
+            background: #66ffff;
+            box-shadow: 0 0 25px rgba(102,255,255,0.8);
+            transform: scale(1.05);
+        }
+
+        .modal-box {
+            background: rgba(20, 20, 40, 0.95);
+            border: 2px solid #55a;
+            border-radius: 12px;
+            padding: 40px;
+            position: relative;
+            max-width: 600px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+        }
+
+        .modal-box h2 {
+            color: #ffd700;
+            font-size: 2.5rem;
+            margin-top: 0;
+            margin-bottom: 20px;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.5);
+        }
+
+        .intro-text {
+            text-align: left;
+            margin-top: 20px;
+            line-height: 1.8;
+            font-size: 1.1rem;
+            color: #ddd;
+        }
+
+        .intro-text ul {
+            background: rgba(0,0,0,0.4);
+            padding: 20px 20px 20px 40px;
+            border-radius: 8px;
+            margin-top: 15px;
+            margin-bottom: 20px;
+        }
+
+        .intro-text li {
+            margin-bottom: 8px;
+        }
+
+        /* 컨트롤 설명 */
+        .controls-info {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            text-align: right;
+            font-size: 0.9rem;
+            color: #aaa;
+            line-height: 1.6;
+        }
+
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- 게임 시작 전 설명 모달 -->
+    <div id="intro-modal" class="modal-screen" style="display: flex;">
+        <div class="modal-box">
+            <h2>🌌 우주 디펜스 🌌</h2>
+            <div class="intro-text">
+                <p>끝없이 몰려오는 적들과 강력한 보스들을 막아내며 생존하세요!</p>
+                <ul>
+                    <li><strong>[방향키]</strong> 우주선 이동</li>
+                    <li><strong>[Space]</strong> 기본 공격 (데미지 5, 탄창 소모)</li>
+                    <li><strong>[1]</strong> 데미지 1.5배 버프 사용</li>
+                    <li><strong>[2]</strong> 필살 부채꼴 공격 (게이지 충전 시)</li>
+                    <li><strong>[3]</strong> 체력 회복 아이템 사용 (체력 6 회복)</li>
+                </ul>
+                <p style="color: #ffaa00; font-weight: bold; text-align: center; font-size: 1.2rem;">
+                    🎯 목표: 1분 30초 생존 후 등장하는 최종 거대 보스를 격파하라!
+                </p>
+            </div>
+            <button onclick="startGame()">전투 시작</button>
+        </div>
+    </div>
+
+    <!-- 인게임 UI 오버레이 -->
+    <div id="ui-layer">
+        <div class="top-ui">
+            <div class="stat-box" style="display: flex; gap: 20px; align-items: center;">
+                <div>
+                    <div style="font-size: 0.8rem; color: #aaa; margin-bottom: 2px;">PILOT</div>
+                    <div id="pilot-name" style="font-weight: bold; font-size: 1.1rem; color: #4488ff;">플레이어 1</div>
+                </div>
+                <div>
+                    <div>체력: <span id="hp-text">20 / 20</span></div>
+                    <div class="bar-container">
+                        <div id="hp-bar" class="hp-bar" style="width: 100%;"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="stat-box" style="font-size: 1.2rem; font-weight: bold; color: #fff;">
+                생존 시간: <span id="time-text">0</span>초 <span id="stage-text" style="color:#ffaa00; font-size: 1rem; margin-left: 10px;">(STAGE 1)</span>
+            </div>
+        </div>
+
+        <div id="buff-text" class="buff-indicator">🔥 데미지 1.5배! (<span id="buff-time">5</span>초) 🔥</div>
+        <div id="debuff-text" class="debuff-indicator">👾 교란 디버프! 데미지 3 | 충전 8 | 재장전 2초 (<span id="debuff-time">5</span>초) 👾</div>
+        <div id="warn-text" class="warn-indicator">⚠️ 꽝! 자폭 몹 3마리가 소환되었습니다! ⚠️</div>
+        <div id="heal-text" class="heal-indicator">💖 자가 나노 회복 활성화 중 (초당 회복) 💖</div>
+
+        <div class="bottom-ui">
+            <!-- 데미지 버프 -->
+            <div class="stat-box item-box">
+                <div>📦 데미지 버프 (1키)</div>
+                <div style="color: #ffd700; margin-top: 3px;"><span id="item-count">0</span> / 2 개</div>
+            </div>
+
+            <!-- 회복 아이템 -->
+            <div class="stat-box item-box">
+                <div>💚 체력 회복 (3키)</div>
+                <div style="color: #00ff66; margin-top: 3px;"><span id="heal-item-count">0</span> / 2 개</div>
+            </div>
+            
+            <!-- 무적 스킬 (스테이지 2에서 해금) -->
+            <div class="stat-box item-box" id="invincibility-slot" style="display: none; border-color: #33ccff; box-shadow: 0 0 10px rgba(51, 204, 255, 0.5);">
+                <div>🛡️ 무적 (4키)</div>
+                <div style="color: #33ccff; margin-top: 3px;"><span id="invincibility-count">0</span> / 3 회</div>
+            </div>
+
+            <!-- 부활 수호석 -->
+            <div class="stat-box item-box">
+                <div>🛡️ 부활 수호석</div>
+                <div style="color: #ffffff; margin-top: 3px;"><span id="resurrect-item-count">0</span> 개 보유</div>
+            </div>
+
+            <!-- 필살 부채꼴 공격 -->
+            <div id="special-box" class="stat-box">
+                <div>특수공격 (2키) - <span id="charge-text">0 / 6</span></div>
+                <div class="bar-container">
+                    <div id="charge-bar" class="charge-bar" style="width: 0%;"></div>
+                </div>
+            </div>
+            
+            <!-- 탄창 -->
+            <div class="stat-box">
+                <div>탄창: <span id="ammo-text">3 / 3</span></div>
+                <div class="bar-container">
+                    <div id="ammo-bar" class="charge-bar" style="background: linear-gradient(90deg, #ffcc00, #ffff66); width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="controls-info">
+            [방향키] 이동 | [Space] 기본공격<br>
+            [1] 데미지 1.5배 | [2] 필살 부채꼴 공격 | [3] 체력 6 회복<br>
+            <span id="guide-stage2-text" style="display:none; color: #33ccff; font-weight: bold;">[4] 무적 1초 (최대 3회)</span><br>
+            * 35초: 보라색 보스 | 45초: 하늘색 보스 | 60초: 네크로맨서<br>
+            * 1분 30초에 최종 보스 출현!
+        </div>
+    </div>
+
+    <!-- 게임 오버 UI -->
+    <div id="game-over" class="modal-screen">
+        <h1>GAME OVER</h1>
+        <p>생존 시간: <span id="final-time">0</span>초</p>
+        <button onclick="resetGame(1)">다시 시작 (STAGE 1)</button>
+    </div>
+
+    <!-- 게임 클리어 UI (동적 변경) -->
+    <div id="game-clear" class="modal-screen">
+        <!-- JS에서 내용 주입 -->
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- 게임 상태 변수 ---
+        let currentStage = 1;
+        let isGameStarted = false; 
+        let isGameOver = false;
+        let animationFrameId = null; 
+        let frames = 0;
+        let gameTimeSeconds = 0;
+        let lastTimeUpdate = 0;
+        
+        let lastBoss35SpawnTime = 0; 
+        let lastBoss45SpawnTime = 0; 
+        let lastBoss60SpawnTime = 0; 
+        let warningTimer = 0;      
+        
+        // 최종 보스 상태 변수
+        let isFinalBossActive = false;
+
+        // 맵 기믹 배열
+        let walls = [];
+        let slowZones = [];
+
+        // 플레이어 객체
+        const player = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 15,
+            speed: 5,
+            maxHp: 20,
+            hp: 20,
+            facingAngle: -Math.PI / 2, 
+            
+            items: 0,         
+            maxItems: 2,       
+            resurrectStones: 0, 
+            isAutoHealing: false, 
+            autoHealTimer: 0,    
+            healItems: 0,      
+            maxHealItems: 2,   
+            specialCharge: 0,
+            maxSpecialCharge: 6, 
+            bonusDamage: 0,    
+            buffTimer: 0,      
+            debuffTimer: 0,
+            ammo: 3,
+            maxAmmo: 3,
+            ammoTimer: 0,
+            damageFlash: 0,     
+            resurrectFlash: 0,  
+            shakeIntensity: 0,
+            
+            // 신규: 무적 스킬
+            invincibilityUses: 0,
+            invincibilityTimer: 0
+        };
+
+        const keys = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false, " ": false, "4": false };
+
+        let enemies = [];
+        let itemsOnGround = [];
+        let attackVisuals = []; 
+        let bossProjectiles = []; 
+        let effectWaves = []; 
+        let stars = []; 
+
+        for(let i=0; i<150; i++){
+            stars.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: Math.random() * 2,
+                speed: Math.random() * 0.5 + 0.1
+            });
+        }
+
+        // --- 수학 & 충돌 유틸리티 ---
+        function ccw(A, B, C) {
+            return (C.y-A.y) * (B.x-A.x) > (B.y-A.y) * (C.x-A.x);
+        }
+        function intersect(A, B, C, D) {
+            return ccw(A,C,D) !== ccw(B,C,D) && ccw(A,B,C) !== ccw(A,B,D);
+        }
+        function lineIntersectsRect(p1, p2, rect) {
+            let tl = {x: rect.x, y: rect.y};
+            let tr = {x: rect.x + rect.w, y: rect.y};
+            let bl = {x: rect.x, y: rect.y + rect.h};
+            let br = {x: rect.x + rect.w, y: rect.y + rect.h};
+            
+            // 선분이 직사각형의 어느 한 변과 교차하거나
+            if (intersect(p1, p2, tl, tr) || intersect(p1, p2, tr, br) || intersect(p1, p2, br, bl) || intersect(p1, p2, bl, tl)) return true;
+            // 혹은 점 중 하나가 직사각형 내부에 있는 경우
+            if ((p1.x > rect.x && p1.x < rect.x + rect.w && p1.y > rect.y && p1.y < rect.y + rect.h) ||
+                (p2.x > rect.x && p2.x < rect.x + rect.w && p2.y > rect.y && p2.y < rect.y + rect.h)) return true;
+            return false;
+        }
+
+        function resolveCircleRectCollision(circle, rect) {
+            let testX = circle.x;
+            let testY = circle.y;
+
+            if (circle.x < rect.x) testX = rect.x;
+            else if (circle.x > rect.x + rect.w) testX = rect.x + rect.w;
+
+            if (circle.y < rect.y) testY = rect.y;
+            else if (circle.y > rect.y + rect.h) testY = rect.y + rect.h;
+
+            let distX = circle.x - testX;
+            let distY = circle.y - testY;
+            let distance = Math.sqrt((distX*distX) + (distY*distY));
+
+            if (distance > 0 && distance < circle.radius) {
+                let overlap = circle.radius - distance;
+                let nx = distX / distance;
+                let ny = distY / distance;
+                circle.x += nx * overlap;
+                circle.y += ny * overlap;
+            }
+        }
+
+        function startGame() {
+            document.getElementById('intro-modal').style.display = 'none';
+            document.getElementById('ui-layer').style.display = 'flex';
+            
+            resetGame(1); 
+            isGameStarted = true;
+            lastTimeUpdate = performance.now();
+            
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+            loop();
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (keys.hasOwnProperty(e.key) || e.key === ' ') {
+                if (e.key === ' ') keys[" "] = true;
+                else keys[e.key] = true;
+                e.preventDefault();
+            }
+            if (isGameStarted && !isGameOver) {
+                if (e.key === ' ' || e.code === 'Space') fireAttack(false); 
+                if (e.key === '1') useItem(); 
+                if (e.key === '2') fireAttack(true);  
+                if (e.key === '3') useHealItem();
+                if (e.key === '4') useInvincibility();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (keys.hasOwnProperty(e.key) || e.key === ' ') {
+                if (e.key === ' ') keys[" "] = false;
+                else keys[e.key] = false;
+                e.preventDefault();
+            }
+        });
+
+        window.addEventListener('blur', () => {
+            for (let key in keys) {
+                keys[key] = false;
+            }
+        });
+
+        function fireAttack(isSpecial) {
+            let spread, range, damage, color;
+            let currentMaxCharge = 6;
+
+            if (isSpecial) {
+                if (player.specialCharge < currentMaxCharge) return;
+                player.specialCharge = 0;
+            } else {
+                if (player.ammo <= 0) return;
+                player.ammo--;
+            }
+            updateUI();
+            
+            let targetAngle = player.facingAngle;
+            let closestEnemy = null;
+            let minDistance = Infinity;
+
+            for (let i = 0; i < enemies.length; i++) {
+                // 시야 차단 검사 (벽)
+                let p1 = {x: player.x, y: player.y};
+                let p2 = {x: enemies[i].x, y: enemies[i].y};
+                let hasLOS = true;
+                for (let w of walls) {
+                    if (lineIntersectsRect(p1, p2, w)) {
+                        hasLOS = false;
+                        break;
+                    }
+                }
+                
+                if (hasLOS) {
+                    let dist = Math.hypot(enemies[i].x - player.x, enemies[i].y - player.y);
+                    if (dist < minDistance) {
+                        minDistance = dist;
+                        closestEnemy = enemies[i];
+                    }
+                }
+            }
+
+            if (closestEnemy) {
+                targetAngle = Math.atan2(closestEnemy.y - player.y, closestEnemy.x - player.x);
+                player.facingAngle = targetAngle;
+            }
+
+            if (isSpecial) {
+                spread = (120 * Math.PI) / 180;
+                range = 250;
+                damage = 7;
+                color = 'rgba(255, 100, 255, 0.6)';
+            } else {
+                spread = (45 * Math.PI) / 180;
+                range = 180;
+                damage = 5 + player.bonusDamage;
+                color = 'rgba(100, 255, 255, 0.6)';
+            }
+
+            if (player.buffTimer > 0) damage *= 1.5;
+            if (player.debuffTimer > 0 && !isSpecial) damage = 3;
+
+            attackVisuals.push({
+                x: player.x, y: player.y, angle: targetAngle,
+                spread: spread, range: range, color: color, life: 10,
+                type: isSpecial ? 'special' : 'basic'
+            });
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let e = enemies[i];
+                let dist = Math.hypot(e.x - player.x, e.y - player.y);
+                if (dist <= range + e.radius) {
+                    let angleToEnemy = Math.atan2(e.y - player.y, e.x - player.x);
+                    let diff = Math.abs(angleToEnemy - targetAngle);
+                    if (diff > Math.PI) diff = Math.PI * 2 - diff;
+
+                    if (diff <= spread / 2) {
+                        // 타격 전 벽(장애물) 관통 여부 검사
+                        let p1 = {x: player.x, y: player.y};
+                        let p2 = {x: e.x, y: e.y};
+                        let hitWall = false;
+                        for (let w of walls) {
+                            if (lineIntersectsRect(p1, p2, w)) {
+                                hitWall = true;
+                                break;
+                            }
+                        }
+
+                        if (!hitWall) {
+                            e.hp -= damage;
+                            if (!isSpecial) {
+                                if (player.specialCharge < currentMaxCharge) {
+                                    player.specialCharge++;
+                                    updateUI();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        function useItem() {
+            if (player.items > 0) {
+                player.items--;
+                player.buffTimer = 300; 
+                document.getElementById('buff-text').style.display = 'block';
+                
+                effectWaves.push({
+                    x: player.x, y: player.y, radius: 0, maxRadius: 180, speed: 12, alpha: 1,
+                    color: '255, 100, 0', glow: '#ff5500', type: 'buff'
+                });
+                player.shakeIntensity = 5;
+                updateUI();
+            }
+        }
+
+        function useHealItem() {
+            if (player.healItems > 0 && player.hp < player.maxHp) {
+                player.healItems--;
+                player.hp = Math.min(player.maxHp, player.hp + 6); 
+                
+                effectWaves.push({
+                    x: player.x, y: player.y, radius: 0, maxRadius: 150, speed: 10, alpha: 1,
+                    color: '0, 255, 100', glow: '#00ff66', type: 'heal'
+                });
+                updateUI();
+            }
+        }
+
+        function useInvincibility() {
+            if (currentStage === 2 && player.invincibilityUses > 0 && player.invincibilityTimer <= 0) {
+                player.invincibilityUses--;
+                player.invincibilityTimer = 60; // 1초 무적 (60프레임)
+                effectWaves.push({
+                    x: player.x, y: player.y, radius: 0, maxRadius: 120, speed: 6, alpha: 1,
+                    color: '51, 204, 255', glow: '#33ccff', type: 'invincible'
+                });
+                updateUI();
+            }
+        }
+
+        function damagePlayer(amount) {
+            // 무적 상태 시 데미지 무시
+            if (player.invincibilityTimer > 0) return;
+
+            player.hp -= amount;
+            if (player.hp <= 0) {
+                if (player.resurrectStones > 0) {
+                    player.resurrectStones--; 
+                    player.hp = 7;           
+                    player.resurrectFlash = 40;  
+                    player.shakeIntensity = 20;  
+                    effectWaves.push({ x: player.x, y: player.y, radius: 0, maxRadius: 350, speed: 8, alpha: 1, color: '255, 220, 0', glow: '#ffd700', type: 'resurrect' });
+                    player.isAutoHealing = true;
+                    player.autoHealTimer = 0;
+                    document.getElementById('heal-text').style.display = 'block';
+                    updateUI();
+                } else {
+                    endGame();
+                }
+            } else {
+                updateUI();
+            }
+        }
+
+        function spawnNormalMob(maxHp) {
+            let edge = Math.floor(Math.random() * 4);
+            let ex, ey;
+            if (edge === 0) { ex = Math.random() * canvas.width; ey = -30; } 
+            else if (edge === 1) { ex = canvas.width + 30; ey = Math.random() * canvas.height; } 
+            else if (edge === 2) { ex = Math.random() * canvas.width; ey = canvas.height + 30; } 
+            else { ex = -30; ey = Math.random() * canvas.height; }
+
+            enemies.push({
+                x: ex, y: ey, radius: 12, hp: maxHp, maxHp: maxHp,
+                damage: 3, color: '#ff4444', isBoss: false,
+                isSuicide: false, speed: Math.random() * 1.5 + 1 + (gameTimeSeconds / 120) 
+            });
+        }
+
+        function spawnEnemy() {
+            if (gameTimeSeconds >= 90) {
+                if (!isFinalBossActive) {
+                    isFinalBossActive = true;
+                    
+                    enemies.push({
+                        x: canvas.width / 2,
+                        y: -100, 
+                        radius: 60, 
+                        hp: 50,
+                        maxHp: 50,
+                        damage: 5, 
+                        color: '#aa0033', 
+                        isBoss: true,
+                        isFinalBoss: true, 
+                        isSuicide: false,
+                        speed: 0, 
+                        
+                        summonCooldown: 420, 
+                        breathCooldown: 600, 
+                        ballCooldown: 120,   
+                        
+                        isBreathing: false,
+                        breathPhase: 0,
+                        breathAngle: 0
+                    });
+
+                    warningTimer = 300; 
+                    document.getElementById('warn-text').innerText = `🚨 경고: 초거대 우주선 보스 출현! 주변 적 스폰이 중단됩니다! 🚨`;
+                    document.getElementById('warn-text').style.color = '#ffaa00';
+                    document.getElementById('warn-text').style.borderColor = '#ffaa00';
+                    document.getElementById('warn-text').style.display = 'block';
+                }
+                return; 
+            }
+
+            let maxHp = 7 + Math.floor(gameTimeSeconds / 30) * 3;
+            let spawnRate = Math.max(15, 60 - Math.floor(gameTimeSeconds / 10) * 5);
+
+            const hasBoss = enemies.some(e => e.isBoss);
+            if (hasBoss) spawnRate *= 3; 
+
+            if (frames % Math.floor(spawnRate) === 0) {
+                spawnNormalMob(maxHp);
+            }
+            
+            if (gameTimeSeconds > 0 && gameTimeSeconds % 35 === 0 && lastBoss35SpawnTime !== gameTimeSeconds) {
+                const alreadyBossExist = enemies.some(e => e.isBoss && !e.isBoss2 && !e.isBoss3 && !e.isFinalBoss);
+                if (!alreadyBossExist) { 
+                    lastBoss35SpawnTime = gameTimeSeconds;
+                    for (let i = 0; i < 2; i++) {
+                        let ex = i === 0 ? -50 : canvas.width + 50; 
+                        let ey = Math.random() * canvas.height;
+                        enemies.push({
+                            x: ex, y: ey, radius: 25, hp: 15, maxHp: 15,
+                            damage: 4, color: '#aa00ff', isBoss: true,     
+                            isSuicide: false, speed: 1.2, shootCooldown: 120 
+                        });
+                    }
+                }
+            }
+
+            if (gameTimeSeconds > 0 && gameTimeSeconds % 45 === 0 && lastBoss45SpawnTime !== gameTimeSeconds) {
+                const alreadyBoss2Exist = enemies.some(e => e.isBoss2);
+                if (!alreadyBoss2Exist) {
+                    lastBoss45SpawnTime = gameTimeSeconds;
+                    let ex = Math.random() < 0.5 ? -50 : canvas.width + 50;
+                    let ey = Math.random() * canvas.height;
+                    enemies.push({
+                        x: ex, y: ey, radius: 25, hp: 15, maxHp: 15,
+                        damage: 4, color: '#00f3ff', isBoss: true,
+                        isBoss2: true, isSuicide: false, speed: 1.0, debuffCooldown: 300 
+                    });
+                }
+            }
+
+            if (gameTimeSeconds > 0 && gameTimeSeconds % 60 === 0 && lastBoss60SpawnTime !== gameTimeSeconds) {
+                const alreadyBoss3Exist = enemies.some(e => e.isBoss3);
+                if (!alreadyBoss3Exist) {
+                    lastBoss60SpawnTime = gameTimeSeconds;
+                    let ex = Math.random() < 0.5 ? -60 : canvas.width + 60;
+                    let ey = Math.random() * canvas.height;
+                    enemies.push({
+                        x: ex, y: ey, radius: 30, hp: 20, maxHp: 20,
+                        damage: 4, color: '#ff3333', isBoss: true,
+                        isBoss3: true, isSuicide: false, speed: 0.9, summonCooldown: 1 
+                    });
+                }
+            }
+        }
+
+        function update() {
+            if (!isGameStarted || isGameOver) return; 
+            frames++;
+
+            if (player.invincibilityTimer > 0) {
+                player.invincibilityTimer--;
+            }
+
+            if (warningTimer > 0) {
+                warningTimer--;
+                if (warningTimer <= 0) {
+                    document.getElementById('warn-text').style.display = 'none';
+                    document.getElementById('warn-text').style.color = '#ff3333';
+                    document.getElementById('warn-text').style.borderColor = '#ff3333';
+                }
+            }
+
+            if (performance.now() - lastTimeUpdate >= 1000) {
+                gameTimeSeconds++;
+                lastTimeUpdate = performance.now();
+                document.getElementById('time-text').innerText = gameTimeSeconds;
+            }
+
+            // 맵 기믹: 장판 둔화 판정
+            let currentSpeed = player.speed;
+            for (let z of slowZones) {
+                if (Math.hypot(player.x - z.x, player.y - z.y) < z.r + player.radius) {
+                    currentSpeed *= z.slow;
+                    break;
+                }
+            }
+
+            let dx = 0, dy = 0;
+            if (keys.ArrowUp) dy -= 1;
+            if (keys.ArrowDown) dy += 1;
+            if (keys.ArrowLeft) dx -= 1;
+            if (keys.ArrowRight) dx += 1;
+
+            if (dx !== 0 || dy !== 0) {
+                let len = Math.hypot(dx, dy);
+                dx = (dx / len) * currentSpeed;
+                dy = (dy / len) * currentSpeed;
+                player.x += dx;
+                player.y += dy;
+                player.facingAngle = Math.atan2(dy, dx);
+            }
+            player.x = Math.max(player.radius * 2, Math.min(canvas.width - player.radius * 2, player.x));
+            player.y = Math.max(player.radius * 2, Math.min(canvas.height - player.radius * 2, player.y));
+
+            // 맵 기믹: 플레이어와 벽의 충돌 계산
+            for (let w of walls) {
+                resolveCircleRectCollision(player, w);
+            }
+
+            if (player.damageFlash > 0) player.damageFlash--;
+            if (player.resurrectFlash > 0) player.resurrectFlash--;
+            if (player.shakeIntensity > 0.1) player.shakeIntensity *= 0.88; 
+            else player.shakeIntensity = 0;
+
+            for (let j = enemies.length - 1; j >= 0; j--) {
+                let e = enemies[j];
+                if (e.bleedTimer > 0) {
+                    e.bleedTimer--;
+                    e.bleedTick--;
+                    if (e.bleedTick <= 0) {
+                        e.hp -= 1; 
+                        e.bleedTick = 60; 
+                        attackVisuals.push({
+                            x: e.x, y: e.y, angle: Math.random() * Math.PI * 2,
+                            spread: Math.PI * 0.2, range: 15, color: 'rgba(51, 230, 255, 0.5)', life: 6,
+                            type: 'bleed'
+                        });
+                    }
+                }
+            }
+
+            for (let i = effectWaves.length - 1; i >= 0; i--) {
+                let w = effectWaves[i];
+                w.radius += w.speed;
+                w.alpha = 1 - (w.radius / w.maxRadius);
+                if (w.radius >= w.maxRadius) effectWaves.splice(i, 1);
+            }
+
+            if (player.isAutoHealing) {
+                if (player.hp >= 15) {
+                    player.isAutoHealing = false;
+                    document.getElementById('heal-text').style.display = 'none';
+                } else {
+                    player.autoHealTimer++;
+                    if (player.autoHealTimer >= 120) { 
+                        player.hp = Math.min(15, player.hp + 1); 
+                        player.autoHealTimer = 0;
+                        updateUI();
+                    }
+                }
+            }
+
+            if (player.buffTimer > 0) {
+                player.buffTimer--;
+                document.getElementById('buff-time').innerText = Math.ceil(player.buffTimer / 60);
+                if (player.buffTimer <= 0) {
+                    document.getElementById('buff-text').style.display = 'none';
+                }
+            }
+
+            if (player.debuffTimer > 0) {
+                player.debuffTimer--;
+                document.getElementById('debuff-time').innerText = Math.ceil(player.debuffTimer / 60);
+                if (player.debuffTimer <= 0) {
+                    document.getElementById('debuff-text').style.display = 'none';
+                    updateUI(); 
+                }
+            }
+
+            let currentReloadTime = (player.debuffTimer > 0) ? 120 : 60;
+            if (player.ammo < player.maxAmmo) {
+                player.ammoTimer++;
+                if (player.ammoTimer >= currentReloadTime) { 
+                    player.ammo++;
+                    player.ammoTimer = 0;
+                    updateUI();
+                }
+                let reloadProgress = player.ammoTimer / currentReloadTime;
+                document.getElementById('ammo-bar').style.width = `${((player.ammo + reloadProgress) / player.maxAmmo) * 100}%`;
+            } else {
+                player.ammoTimer = 0;
+            }
+
+            spawnEnemy();
+
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                let e = enemies[i];
+                
+                // 적과 벽의 충돌 (적들이 벽에 끼지 않고 밀려남)
+                if (!e.isFinalBoss) {
+                    for (let w of walls) {
+                        resolveCircleRectCollision(e, w);
+                    }
+                }
+
+                if (e.isFinalBoss) {
+                    if (e.y < 120) {
+                        e.y += 1.5; 
+                    } else {
+                        e.x += Math.sin(frames * 0.02) * 1.5; 
+                        e.y = 120 + Math.cos(frames * 0.03) * 10;
+                    }
+
+                    e.ballCooldown--;
+                    if (e.ballCooldown <= 0) {
+                        e.ballCooldown = 120;
+                        let angleToP = Math.atan2(player.y - e.y, player.x - e.x);
+                        let angles = [angleToP - Math.PI/12, angleToP, angleToP + Math.PI/12];
+                        for (let a of angles) {
+                            bossProjectiles.push({
+                                x: e.x, y: e.y + e.radius/2, 
+                                vx: Math.cos(a) * 6, vy: Math.sin(a) * 6,
+                                radius: 8, damage: 6, color: '#ff3300' 
+                            });
+                        }
+                    }
+
+                    e.summonCooldown--;
+                    if (e.summonCooldown <= 0) {
+                        e.summonCooldown = 420;
+                        for (let k = 0; k < 4; k++) {
+                            let offsetAngle = Math.random() * Math.PI * 2;
+                            enemies.push({
+                                x: e.x + Math.cos(offsetAngle) * 80,
+                                y: e.y + Math.sin(offsetAngle) * 80,
+                                radius: 14, hp: 15, maxHp: 15, damage: 7, 
+                                color: '#ffaa00', isBoss: false, isSuicide: true, speed: 2.8,
+                                dashTimer: Math.floor(Math.random() * 60), dashAngle: 0
+                            });
+                        }
+                    }
+
+                    e.breathCooldown--;
+                    if (e.breathCooldown <= 0) {
+                        e.isBreathing = true;
+                        e.breathPhase = 0;
+                        e.breathCooldown = 600;
+                        e.breathAngle = Math.atan2(player.y - e.y, player.x - e.x); 
+                    }
+
+                    if (e.isBreathing) {
+                        e.breathPhase++;
+                        if (e.breathPhase === 30) { 
+                            player.shakeIntensity = 15;
+                            
+                            let pAngle = Math.atan2(player.y - e.y, player.x - e.x);
+                            let distToP = Math.hypot(player.x - e.x, player.y - e.y);
+                            let angleDiff = Math.abs(pAngle - e.breathAngle);
+                            if (angleDiff > Math.PI) angleDiff = 2*Math.PI - angleDiff;
+                            
+                            let perpDist = Math.sin(angleDiff) * distToP; 
+                            let isFacing = Math.cos(angleDiff) > 0; 
+                            
+                            if (isFacing && perpDist <= player.radius + 20) {
+                                // 거대 레이저는 벽을 관통함 (보스의 강력함 어필)
+                                damagePlayer(13);
+                                player.damageFlash = 20;
+                            }
+                        }
+                        if (e.breathPhase >= 50) { 
+                            e.isBreathing = false;
+                        }
+                    }
+                } 
+                else {
+                    let targetX = player.x;
+                    let targetY = player.y;
+
+                    if (e.isSuicide) {
+                        if (e.dashTimer === undefined) {
+                            e.dashTimer = Math.floor(Math.random() * 60);
+                            e.dashAngle = 0;
+                        }
+                        e.dashTimer++;
+                        
+                        if (e.dashTimer < 50) {
+                            e.dashAngle = Math.atan2(targetY - e.y, targetX - e.x);
+                            e.x += Math.cos(e.dashAngle) * (e.speed * 0.3);
+                            e.y += Math.sin(e.dashAngle) * (e.speed * 0.3);
+                        } else if (e.dashTimer < 60) {
+                            e.x += Math.cos(e.dashAngle) * (e.speed * 4.5);
+                            e.y += Math.sin(e.dashAngle) * (e.speed * 4.5);
+                            
+                            if (frames % 2 === 0) {
+                                attackVisuals.push({
+                                    x: e.x, y: e.y, angle: e.dashAngle,
+                                    spread: Math.PI*2, range: e.radius, color: 'rgba(255, 170, 0, 0.4)', life: 8,
+                                    type: 'bleed'
+                                });
+                            }
+                        } else {
+                            e.dashTimer = 0;
+                        }
+                    } else {
+                        let angleToTarget = Math.atan2(targetY - e.y, targetX - e.x);
+                        e.x += Math.cos(angleToTarget) * e.speed;
+                        e.y += Math.sin(angleToTarget) * e.speed;
+                    }
+
+                    if (e.isBoss && !e.isBoss2 && !e.isBoss3) {
+                        e.shootCooldown--;
+                        if (e.shootCooldown <= 0) {
+                            for (let angle = 0; angle < Math.PI * 2; angle += (Math.PI / 6)) {
+                                bossProjectiles.push({
+                                    x: e.x, y: e.y, vx: Math.cos(angle) * 4.5, vy: Math.sin(angle) * 4.5,
+                                    radius: 6, damage: 3, color: '#ff00ff'
+                                });
+                            }
+                            e.shootCooldown = 120; 
+                        }
+                    }
+
+                    if (e.isBoss2) {
+                        e.debuffCooldown--;
+                        if (e.debuffCooldown <= 0) {
+                            player.debuffTimer = 300; 
+                            document.getElementById('debuff-text').style.display = 'block';
+                            player.shakeIntensity = 8; 
+                            e.debuffCooldown = 600; 
+                            updateUI();
+                        }
+                    }
+
+                    if (e.isBoss3) {
+                        e.summonCooldown--;
+                        if (e.summonCooldown <= 0) {
+                            let summonCount = Math.floor(Math.random() * 3) + 3; 
+                            for (let k = 0; k < summonCount; k++) {
+                                let offsetAngle = Math.random() * Math.PI * 2;
+                                let ox = e.x + Math.cos(offsetAngle) * 30;
+                                let oy = e.y + Math.sin(offsetAngle) * 30;
+                                
+                                enemies.push({
+                                    x: ox, y: oy, radius: 14, hp: 15, maxHp: 15, damage: 7, 
+                                    color: '#ffaa00', isBoss: false, isSuicide: true, speed: 2.5,
+                                    dashTimer: Math.floor(Math.random() * 60), dashAngle: 0
+                                });
+                            }
+                            warningTimer = 180; 
+                            document.getElementById('warn-text').innerText = `⚠️ 네크로맨서가 자폭 몹 무리를 차원 소환했습니다! ⚠️`;
+                            document.getElementById('warn-text').style.color = '#ff3333';
+                            document.getElementById('warn-text').style.borderColor = '#ff3333';
+                            document.getElementById('warn-text').style.display = 'block';
+                            
+                            e.summonCooldown = 600; 
+                        }
+                    }
+                }
+
+                let distToPlayer = Math.hypot(e.x - player.x, e.y - player.y);
+                if (distToPlayer < e.radius + player.radius) {
+                    if (e.isFinalBoss) {
+                        if (player.damageFlash < 10) player.damageFlash = 10; 
+                        if (player.shakeIntensity < 5) player.shakeIntensity = 5; 
+                        damagePlayer(5 / 120); 
+                    } else if (e.isBoss) {
+                        if (player.damageFlash < 8) player.damageFlash = 8; 
+                        if (player.shakeIntensity < 4) player.shakeIntensity = 4; 
+                        damagePlayer(4 / 120);
+                    } else if (e.isSuicide) {
+                        player.damageFlash = 20;
+                        player.shakeIntensity = 15;
+                        enemies.splice(i, 1);
+                        damagePlayer(e.damage || 7);
+                        continue;
+                    } else {
+                        if (player.damageFlash < 5) player.damageFlash = 5; 
+                        if (player.shakeIntensity < 2) player.shakeIntensity = 2; 
+                        damagePlayer(3 / 120);
+                    }
+                }
+
+                if (e.hp <= 0) {
+                    if (e.isFinalBoss) {
+                        gameClear(); 
+                        enemies.splice(i, 1);
+                        continue;
+                    }
+
+                    if (e.isBoss) {
+                        if (e.isBoss3) {
+                            itemsOnGround.push({
+                                x: e.x, y: e.y, radius: 10, bobOffset: Math.random() * Math.PI * 2, type: 'resurrect' 
+                            });
+                        } else {
+                            itemsOnGround.push({
+                                x: e.x, y: e.y, radius: 10, bobOffset: Math.random() * Math.PI * 2, type: 'heal'
+                            });
+                        }
+                    } else {
+                        if (!e.isSuicide) {
+                            if (Math.random() < 0.1) { 
+                                // 1키(데미지 버프) 아이템 드롭 시 7초(420프레임) 수명 부여
+                                itemsOnGround.push({
+                                   x: e.x, y: e.y, radius: 10, bobOffset: Math.random() * Math.PI * 2, type: 'double', life: 420
+                                });
+                            }
+                        }
+                    }
+                    enemies.splice(i, 1);
+                }
+            }
+
+            for (let i = bossProjectiles.length - 1; i >= 0; i--) {
+                let p = bossProjectiles[i];
+                p.x += p.vx; p.y += p.vy;
+                
+                // 벽에 닿은 탄환 삭제
+                let hitWall = false;
+                for (let w of walls) {
+                    if (p.x > w.x && p.x < w.x + w.w && p.y > w.y && p.y < w.y + w.h) {
+                        hitWall = true;
+                        break;
+                    }
+                }
+                if (hitWall) {
+                    bossProjectiles.splice(i, 1);
+                    continue;
+                }
+
+                let distToPlayer = Math.hypot(p.x - player.x, p.y - player.y);
+                if (distToPlayer < p.radius + player.radius) {
+                    player.damageFlash = 15; player.shakeIntensity = 10; 
+                    bossProjectiles.splice(i, 1); damagePlayer(p.damage);
+                    continue;
+                }
+                if (p.x < -100 || p.x > canvas.width + 100 || p.y < -100 || p.y > canvas.height + 100) bossProjectiles.splice(i, 1);
+            }
+
+            for (let i = itemsOnGround.length - 1; i >= 0; i--) {
+                let item = itemsOnGround[i];
+
+                // 1키 아이템(데미지 버프) 7초 후 소멸 로직
+                if (item.type === 'double' && item.life !== undefined) {
+                    item.life--;
+                    if (item.life <= 0) {
+                        itemsOnGround.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                let dist = Math.hypot(item.x - player.x, item.y - player.y);
+                if (dist < item.radius + player.radius) {
+                    if (item.type === 'heal') {
+                        if (player.healItems < player.maxHealItems) { player.healItems++; itemsOnGround.splice(i, 1); }
+                    } else if (item.type === 'double') {
+                        if (player.items < player.maxItems) { player.items++; itemsOnGround.splice(i, 1); }
+                    } else if (item.type === 'resurrect') {
+                        player.resurrectStones++; itemsOnGround.splice(i, 1);
+                    }
+                    updateUI();
+                }
+            }
+
+            for (let i = attackVisuals.length - 1; i >= 0; i--) {
+                attackVisuals[i].life--;
+                if (attackVisuals[i].life <= 0) attackVisuals.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            ctx.save();
+            if (player.shakeIntensity > 0.1) {
+                let dx = (Math.random() - 0.5) * player.shakeIntensity;
+                let dy = (Math.random() - 0.5) * player.shakeIntensity;
+                ctx.translate(dx, dy);
+            }
+
+            ctx.fillStyle = '#050510';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 맵 기믹 1: 장판 렌더링
+            slowZones.forEach(z => {
+                ctx.fillStyle = 'rgba(70, 0, 100, 0.4)';
+                ctx.beginPath();
+                ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(120, 20, 150, 0.6)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            });
+
+            ctx.fillStyle = 'white';
+            stars.forEach(star => {
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+                if (!isGameOver && isGameStarted) {
+                    star.y += star.speed;
+                    if(star.y > canvas.height) {
+                        star.y = 0; star.x = Math.random() * canvas.width;
+                    }
+                }
+            });
+
+            if (!isGameStarted) {
+                ctx.restore();
+                return;
+            }
+
+            // 맵 기믹 2: 방벽 렌더링
+            walls.forEach(w => {
+                ctx.fillStyle = '#112233';
+                ctx.fillRect(w.x, w.y, w.w, w.h);
+                
+                ctx.strokeStyle = '#33ccff';
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#33ccff';
+                ctx.strokeRect(w.x, w.y, w.w, w.h);
+                ctx.shadowBlur = 0;
+
+                // 벽 내부 패턴
+                ctx.beginPath();
+                ctx.moveTo(w.x + 5, w.y + 5);
+                ctx.lineTo(w.x + w.w - 5, w.y + w.h - 5);
+                ctx.moveTo(w.x + w.w - 5, w.y + 5);
+                ctx.lineTo(w.x + 5, w.y + w.h - 5);
+                ctx.strokeStyle = 'rgba(51, 204, 255, 0.2)';
+                ctx.stroke();
+            });
+
+            itemsOnGround.forEach(item => {
+                // 사라지기 2초 전(120프레임)부터 깜빡임 효과
+                if (item.type === 'double' && item.life !== undefined && item.life < 120) {
+                    if (Math.floor(frames / 8) % 2 === 0) return; 
+                }
+
+                item.bobOffset += 0.1;
+                let bob = Math.sin(item.bobOffset) * 3;
+                ctx.save();
+                ctx.translate(item.x, item.y + bob);
+                ctx.rotate(frames * 0.05);
+                
+                if (item.type === 'heal') { ctx.fillStyle = '#00ff66'; ctx.shadowColor = '#00ff66'; } 
+                else if (item.type === 'resurrect') { ctx.fillStyle = '#ffffff'; ctx.shadowColor = '#aaffff'; } 
+                else { ctx.fillStyle = '#ffd700'; ctx.shadowColor = '#ffaa00'; }
+                
+                ctx.shadowBlur = 10;
+                ctx.fillRect(-item.radius, -item.radius, item.radius*2, item.radius*2);
+                ctx.restore();
+            });
+
+            bossProjectiles.forEach(p => {
+                ctx.save(); 
+                ctx.fillStyle = p.color || '#ff00ff'; 
+                ctx.shadowColor = p.color || '#ff00ff';
+                ctx.shadowBlur = 8; 
+                ctx.beginPath(); 
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill(); 
+                ctx.restore();
+            });
+
+            // 플레이어 무적 이펙트 (보호막)
+            if (player.invincibilityTimer > 0) {
+                ctx.save();
+                ctx.translate(player.x, player.y);
+                ctx.strokeStyle = `rgba(51, 204, 255, ${0.5 + Math.sin(frames * 0.2) * 0.5})`;
+                ctx.lineWidth = 4;
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#33ccff';
+                ctx.beginPath();
+                ctx.arc(0, 0, player.radius * 2.2, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 플레이어 렌더링 (디자인 업그레이드)
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(player.facingAngle);
+            
+            let mainBodyColor = '#4488ff';
+            let wingColor = '#113388';
+            let cockpitColor = '#ccffff';
+            let glowColor = '#33ccff';
+
+            if (player.invincibilityTimer > 0) {
+                mainBodyColor = '#ffffff';
+                wingColor = '#88ccff';
+                cockpitColor = '#ffffff';
+                glowColor = '#ffffff';
+            } else if (player.damageFlash > 0) {
+                mainBodyColor = 'rgba(255, 80, 80, 1)';
+                wingColor = '#aa2222';
+                cockpitColor = '#ffcccc';
+                glowColor = '#ff0000';
+            } else if (player.isAutoHealing) {
+                mainBodyColor = '#55ff55';
+                wingColor = '#228822';
+                cockpitColor = '#eeffee';
+                glowColor = '#00ff00';
+            } else if (player.debuffTimer > 0) {
+                mainBodyColor = '#00e5ff';
+                wingColor = '#007799';
+                glowColor = '#00e5ff';
+            }
+
+            // 엔진 불꽃 (이동 시)
+            if (keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight) {
+                ctx.save();
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#ff3300';
+                ctx.globalCompositeOperation = 'lighter';
+                
+                // 외부 불꽃 (빨강/주황)
+                ctx.fillStyle = 'rgba(255, 80, 0, 0.8)';
+                ctx.beginPath();
+                ctx.moveTo(-player.radius * 0.8, 0);
+                ctx.lineTo(-player.radius * 2 - Math.random() * 10, player.radius * 0.4);
+                ctx.lineTo(-player.radius * 2.5 - Math.random() * 15, 0);
+                ctx.lineTo(-player.radius * 2 - Math.random() * 10, -player.radius * 0.4);
+                ctx.closePath();
+                ctx.fill();
+
+                // 내부 불꽃 (노랑/흰색)
+                ctx.fillStyle = 'rgba(255, 255, 100, 0.9)';
+                ctx.beginPath();
+                ctx.moveTo(-player.radius * 0.8, 0);
+                ctx.lineTo(-player.radius * 1.5 - Math.random() * 5, player.radius * 0.2);
+                ctx.lineTo(-player.radius * 1.8 - Math.random() * 8, 0);
+                ctx.lineTo(-player.radius * 1.5 - Math.random() * 5, -player.radius * 0.2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 기체 전체 발광 효과
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = glowColor;
+
+            // 보조 날개 (하단 레이어)
+            ctx.fillStyle = wingColor;
+            ctx.beginPath();
+            ctx.moveTo(-player.radius * 0.5, 0);
+            ctx.lineTo(-player.radius * 1.2, player.radius * 1.2);
+            ctx.lineTo(-player.radius * 0.5, player.radius * 1.2);
+            ctx.lineTo(player.radius * 0.3, 0);
+            ctx.lineTo(-player.radius * 0.5, -player.radius * 1.2);
+            ctx.lineTo(-player.radius * 1.2, -player.radius * 1.2);
+            ctx.closePath();
+            ctx.fill();
+
+            // 메인 동체 (상단 레이어)
+            ctx.fillStyle = mainBodyColor;
+            ctx.beginPath();
+            ctx.moveTo(player.radius * 1.6, 0); // 기수 (앞부분)
+            ctx.lineTo(-player.radius, player.radius * 0.6); // 우측 후방
+            ctx.lineTo(-player.radius * 0.6, 0); // 중앙 후방 파임
+            ctx.lineTo(-player.radius, -player.radius * 0.6); // 좌측 후방
+            ctx.closePath();
+            ctx.fill();
+
+            // 동체 하이라이트 (선)
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(player.radius * 1.6, 0);
+            ctx.lineTo(-player.radius * 0.6, 0);
+            ctx.stroke();
+
+            // 조종석 (콕핏)
+            ctx.fillStyle = cockpitColor;
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(player.radius * 0.3, 0, player.radius * 0.5, player.radius * 0.18, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+
+            if (player.isAutoHealing) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(255, 215, 0, 0.6)'; ctx.lineWidth = 3;
+                ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 12;
+                ctx.beginPath(); ctx.arc(player.x, player.y, player.radius * 1.6 + Math.sin(frames * 0.1) * 3, 0, Math.PI * 2);
+                ctx.stroke(); ctx.restore();
+            }
+
+            // 아이템 및 부활 이펙트 파동 렌더링
+            effectWaves.forEach(w => {
+                ctx.save();
+                ctx.strokeStyle = `rgba(${w.color}, ${w.alpha})`; 
+                ctx.lineWidth = w.type === 'resurrect' ? 6 : 4;
+                ctx.shadowColor = w.glow; 
+                ctx.shadowBlur = 15;
+                ctx.beginPath(); ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                if (w.type === 'heal') {
+                    // 힐링 십자가 입자 방출
+                    ctx.fillStyle = `rgba(${w.color}, ${w.alpha})`;
+                    for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+                        let cx = w.x + Math.cos(a) * w.radius;
+                        let cy = w.y + Math.sin(a) * w.radius;
+                        ctx.fillRect(cx - 2, cy - 8, 4, 16);
+                        ctx.fillRect(cx - 8, cy - 2, 16, 4);
+                    }
+                } else if (w.type === 'buff') {
+                    // 데미지 1.5배 화염/불꽃 스파크 방출
+                    ctx.fillStyle = `rgba(${w.color}, ${w.alpha})`;
+                    for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+                        let cx = w.x + Math.cos(a + frames * 0.05) * w.radius;
+                        let cy = w.y + Math.sin(a + frames * 0.05) * w.radius;
+                        ctx.beginPath();
+                        ctx.moveTo(cx, cy);
+                        ctx.lineTo(cx + Math.cos(a)*15, cy + Math.sin(a)*15);
+                        ctx.lineTo(cx + Math.cos(a+0.2)*5, cy + Math.sin(a+0.2)*5);
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+            });
+
+            enemies.forEach(e => {
+                if (e.isFinalBoss) {
+                    ctx.save();
+                    ctx.translate(e.x, e.y);
+                    
+                    ctx.rotate(Math.sin(frames * 0.05) * 0.05);
+
+                    if (e.isBreathing) {
+                        ctx.save();
+                        ctx.rotate(e.breathAngle - (Math.sin(frames * 0.05) * 0.05));
+                        
+                        if (e.breathPhase < 30) {
+                            ctx.fillStyle = `rgba(255, 50, 50, ${e.breathPhase / 30})`;
+                            ctx.fillRect(e.radius * 0.8, -2, 2000, 4);
+                        } else if (e.breathPhase >= 30 && e.breathPhase < 50) {
+                            ctx.fillStyle = '#ff0055';
+                            ctx.shadowColor = '#ff0055';
+                            ctx.shadowBlur = 20;
+                            ctx.fillRect(e.radius * 0.8, -20, 2000, 40);
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(e.radius * 0.8, -8, 2000, 16);
+                        }
+                        ctx.restore();
+                    }
+
+                    ctx.fillStyle = '#222';
+                    ctx.strokeStyle = '#ff0033';
+                    ctx.lineWidth = 4;
+                    ctx.shadowColor = '#ff0033';
+                    ctx.shadowBlur = 15;
+                    ctx.beginPath();
+                    
+                    ctx.moveTo(0, e.radius);
+                    ctx.lineTo(e.radius, -e.radius/2);
+                    ctx.lineTo(e.radius/2, -e.radius);
+                    ctx.lineTo(-e.radius/2, -e.radius);
+                    ctx.lineTo(-e.radius, -e.radius/2);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ff0033';
+                    ctx.shadowBlur = 10;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, e.radius/3, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.restore();
+
+                } else if (e.isSuicide) {
+                    ctx.fillStyle = e.color || '#ffaa00'; ctx.save();
+                    ctx.translate(e.x, e.y); ctx.rotate(frames * 0.08); ctx.beginPath();
+                    for (let j = 0; j < 8; j++) {
+                        ctx.lineTo(0, -e.radius - 5); ctx.rotate(Math.PI / 4);
+                        ctx.lineTo(0, -e.radius + 3); ctx.rotate(Math.PI / 4);
+                    }
+                    ctx.closePath(); ctx.fill(); ctx.restore();
+                } else {
+                    ctx.fillStyle = e.color || '#ff4444'; 
+                    if (e.isBoss3) {
+                        if (frames % 20 < 10) ctx.fillStyle = '#ff3333';
+                        else ctx.fillStyle = '#990000';
+                    }
+                    ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.fill();
+                }
+
+                let hpPercent = e.hp / e.maxHp;
+                ctx.fillStyle = 'red'; 
+                let barWidth = e.isFinalBoss ? e.radius * 2 : e.radius * 2;
+                let hpY = e.isFinalBoss ? e.y - e.radius - 20 : e.y - e.radius - 8;
+                
+                ctx.fillRect(e.x - barWidth/2, hpY, barWidth, 4);
+                ctx.fillStyle = '#00ff00'; 
+                ctx.fillRect(e.x - barWidth/2, hpY, barWidth * hpPercent, 4);
+            });
+
+            // 플레이어 공격 효과 렌더링
+            attackVisuals.forEach(av => {
+                ctx.save(); 
+                ctx.beginPath(); 
+                ctx.moveTo(av.x, av.y);
+                ctx.arc(av.x, av.y, av.range, av.angle - av.spread/2, av.angle + av.spread/2);
+                ctx.closePath(); 
+                
+                let alpha = av.life / 10;
+                
+                if (av.type === 'special') {
+                    // [2키] 특수공격: 보라빛 초신성(Supernova) 우주 폭발 이펙트
+                    let grad = ctx.createRadialGradient(av.x, av.y, 0, av.x, av.y, av.range);
+                    grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+                    grad.addColorStop(0.3, `rgba(200, 0, 255, ${alpha * 0.8})`);
+                    grad.addColorStop(0.8, `rgba(50, 0, 100, ${alpha * 0.5})`);
+                    grad.addColorStop(1, `rgba(0, 0, 0, 0)`);
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+                    
+                    // 별가루 입자 추가
+                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                    for (let k = 0; k < 15; k++) {
+                        let r = Math.random() * av.range;
+                        let a = av.angle - av.spread/2 + Math.random() * av.spread;
+                        ctx.beginPath();
+                        ctx.arc(av.x + Math.cos(a)*r, av.y + Math.sin(a)*r, Math.random()*3, 0, Math.PI*2);
+                        ctx.fill();
+                    }
+                    
+                    // 외곽 에너지 충격파 링
+                    ctx.beginPath();
+                    ctx.arc(av.x, av.y, av.range, av.angle - av.spread/2, av.angle + av.spread/2);
+                    ctx.strokeStyle = `rgba(255, 100, 255, ${alpha})`;
+                    ctx.lineWidth = 5;
+                    ctx.stroke();
+                } else if (av.type === 'basic') {
+                    // [Space] 일반공격: 푸른색 플라즈마 파동
+                    let grad = ctx.createRadialGradient(av.x, av.y, 0, av.x, av.y, av.range);
+                    grad.addColorStop(0, `rgba(200, 255, 255, ${alpha})`);
+                    grad.addColorStop(0.5, `rgba(0, 150, 255, ${alpha * 0.7})`);
+                    grad.addColorStop(1, `rgba(0, 50, 150, 0)`);
+                    ctx.fillStyle = grad;
+                    ctx.fill();
+                    
+                    // 전기 스파크 파티클
+                    ctx.fillStyle = `rgba(200, 255, 255, ${alpha})`;
+                    for (let k = 0; k < 8; k++) {
+                        let r = Math.random() * av.range;
+                        let a = av.angle - av.spread/2 + Math.random() * av.spread;
+                        ctx.fillRect(av.x + Math.cos(a)*r, av.y + Math.sin(a)*r, 2, 2);
+                    }
+
+                    // 외곽 플라즈마 경계선
+                    ctx.beginPath();
+                    ctx.arc(av.x, av.y, av.range, av.angle - av.spread/2, av.angle + av.spread/2);
+                    ctx.strokeStyle = `rgba(100, 255, 255, ${alpha})`;
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                } else {
+                    // 몹 출혈 등의 기타 이펙트
+                    ctx.fillStyle = av.color; 
+                    ctx.globalAlpha = alpha; 
+                    ctx.fill(); 
+                }
+                ctx.restore();
+            });
+
+            if (player.damageFlash > 0) {
+                ctx.save(); ctx.fillStyle = `rgba(255, 0, 0, ${0.35 * (player.damageFlash / 15)})`;
+                ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.restore();
+            }
+
+            if (player.resurrectFlash > 0) {
+                ctx.save(); ctx.fillStyle = `rgba(255, 215, 0, ${0.6 * (player.resurrectFlash / 40)})`;
+                ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.restore();
+            }
+
+            ctx.restore(); 
+        }
+
+        function updateUI() {
+            let displayHp = Math.max(0, Math.ceil(player.hp));
+            document.getElementById('hp-text').innerText = `${displayHp} / ${player.maxHp}`;
+            document.getElementById('hp-bar').style.width = `${(displayHp / player.maxHp) * 100}%`;
+            
+            document.getElementById('heal-item-count').innerText = player.healItems;
+            if (document.getElementById('item-count')) document.getElementById('item-count').innerText = player.items;
+            if (document.getElementById('resurrect-item-count')) document.getElementById('resurrect-item-count').innerText = player.resurrectStones;
+            if (currentStage === 2) {
+                document.getElementById('invincibility-count').innerText = player.invincibilityUses;
+            }
+            
+            let currentMaxCharge = 6;
+            document.getElementById('charge-text').innerText = `${player.specialCharge} / ${currentMaxCharge}`;
+            document.getElementById('charge-bar').style.width = `${(player.specialCharge / currentMaxCharge) * 100}%`;
+            
+            if (player.specialCharge >= currentMaxCharge) document.getElementById('special-box').classList.add('ready');
+            else document.getElementById('special-box').classList.remove('ready');
+            
+            document.getElementById('ammo-text').innerText = `${player.ammo} / ${player.maxAmmo}`;
+            if (player.ammo === player.maxAmmo) document.getElementById('ammo-bar').style.width = `100%`;
+            
+            document.getElementById('stage-text').innerText = `(STAGE ${currentStage})`;
+        }
+
+        function endGame() {
+            isGameOver = true;
+            document.getElementById('game-over').style.display = 'flex';
+            document.getElementById('final-time').innerText = gameTimeSeconds;
+        }
+
+        // 스테이지 2 맵 생성 함수
+        function generateStage2() {
+            let cw = canvas.width;
+            let ch = canvas.height;
+            // 벽 구조 (시야 차단 및 이동 방해)
+            walls = [
+                {x: cw * 0.2, y: ch * 0.2, w: 30, h: ch * 0.3},
+                {x: cw * 0.8 - 30, y: ch * 0.5, w: 30, h: ch * 0.3},
+                {x: cw * 0.4, y: ch * 0.8, w: cw * 0.2, h: 30},
+                {x: cw * 0.4, y: ch * 0.2 - 30, w: cw * 0.2, h: 30}
+            ];
+            // 둔화 장판 (보라색 늪)
+            slowZones = [
+                {x: cw * 0.5, y: ch * 0.5, r: Math.min(cw, ch) * 0.15, slow: 0.4},
+                {x: cw * 0.15, y: ch * 0.85, r: Math.min(cw, ch) * 0.1, slow: 0.4},
+                {x: cw * 0.85, y: ch * 0.15, r: Math.min(cw, ch) * 0.1, slow: 0.4}
+            ];
+        }
+
+        // 보스 클리어 시 전환
+        function gameClear() {
+            isGameOver = true;
+            if (currentStage === 1) {
+                // 1스테이지 클리어 시 2스테이지로 넘어가는 팝업
+                document.getElementById('game-clear').innerHTML = `
+                    <h1 class="clear-title" style="font-size:4rem;">STAGE 1 CLEAR!</h1>
+                    <div style="background: rgba(0,0,0,0.7); padding: 20px; border-radius: 8px; margin-bottom: 30px; border: 2px solid #ffd700; text-align: left;">
+                        <h2 style="color: #ffd700; margin-top:0; text-align: center;">🚀 STAGE 2 변경사항 🚀</h2>
+                        <ul style="color: #fff; font-size: 1.2rem; line-height: 1.8;">
+                            <li><strong style="color:#33ccff;">[능력 해제]</strong> 4번 키: 1초간 완벽한 무적 (게임당 3회 제한)</li>
+                            <li><strong style="color:#ffaa00;">[맵 기믹]</strong> 보라색 늪: 밟으면 이동 속도가 크게 감소합니다.</li>
+                            <li><strong style="color:#ffaa00;">[맵 기믹]</strong> 특수 방벽: 플레이어의 이동과 모든 공격(시야)을 차단합니다.</li>
+                        </ul>
+                    </div>
+                    <button onclick="startStage2()">STAGE 2 진입</button>
+                `;
+            } else {
+                // 2스테이지마저 클리어 시 최종 종료
+                document.getElementById('game-clear').innerHTML = `
+                    <h1 class="clear-title">ALL CLEAR!</h1>
+                    <p>모든 위협을 제거하고 우주를 구했습니다!</p>
+                    <p style="font-size: 1.2rem; color: #88ff88;">클리어 타임: <span id="clear-time">${gameTimeSeconds}</span>초</p>
+                    <button onclick="resetGame(1)">처음부터 다시 시작</button>
+                `;
+            }
+            document.getElementById('game-clear').style.display = 'flex';
+        }
+
+        function startStage2() {
+            resetGame(2);
+            isGameStarted = true;
+            lastTimeUpdate = performance.now();
+            
+            if (animationFrameId) {
+                cancelAnimationFrame(animationFrameId);
+            }
+            loop();
+        }
+
+        function resetGame(stageToStart = 1) {
+            for (let key in keys) {
+                keys[key] = false;
+            }
+
+            currentStage = stageToStart;
+            player.maxHp = 20;
+            player.hp = player.maxHp;
+            player.x = canvas.width / 2;
+            player.y = canvas.height / 2;
+            player.facingAngle = -Math.PI / 2;
+            player.items = 0; 
+            player.healItems = 0;
+            player.resurrectStones = 0; 
+            player.isAutoHealing = false; 
+            player.autoHealTimer = 0;
+            player.specialCharge = 0; 
+            player.maxSpecialCharge = 6; 
+            player.bonusDamage = 0; 
+            player.speed = 5;       
+            player.buffTimer = 0;
+            player.debuffTimer = 0;
+            player.ammo = player.maxAmmo; 
+            player.ammoTimer = 0;
+            player.damageFlash = 0; 
+            player.resurrectFlash = 0; 
+            player.shakeIntensity = 0;
+            
+            player.invincibilityTimer = 0;
+
+            if (currentStage === 2) {
+                player.invincibilityUses = 3;
+                document.getElementById('invincibility-slot').style.display = 'flex';
+                document.getElementById('guide-stage2-text').style.display = 'inline';
+                generateStage2();
+            } else {
+                player.invincibilityUses = 0;
+                document.getElementById('invincibility-slot').style.display = 'none';
+                document.getElementById('guide-stage2-text').style.display = 'none';
+                walls = [];
+                slowZones = [];
+            }
+
+            warningTimer = 0; 
+            lastBoss35SpawnTime = 0; 
+            lastBoss45SpawnTime = 0; 
+            lastBoss60SpawnTime = 0; 
+            isFinalBossActive = false;
+            
+            enemies = []; 
+            itemsOnGround = []; 
+            attackVisuals = []; 
+            bossProjectiles = []; 
+            effectWaves = [];
+            
+            frames = 0; 
+            gameTimeSeconds = 0; 
+            lastTimeUpdate = performance.now();
+            isGameOver = false;
+            
+            document.getElementById('game-over').style.display = 'none';
+            document.getElementById('game-clear').style.display = 'none';
+            document.getElementById('buff-text').style.display = 'none';
+            document.getElementById('debuff-text').style.display = 'none';
+            document.getElementById('warn-text').style.display = 'none';
+            document.getElementById('heal-text').style.display = 'none';
+            
+            updateUI();
+        }
+
+        function loop() {
+            update(); 
+            draw(); 
+            if (!isGameOver) {
+                animationFrameId = requestAnimationFrame(loop); 
+            }
+        }
+
+        loop();
+    </script>
+</body>
+</html>
